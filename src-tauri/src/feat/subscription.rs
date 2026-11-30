@@ -76,8 +76,10 @@ async fn perform_profile_update(
         System,
     }
 
-    let result =
-        crate::utils::retry::try_strategies(Strategy::Configured, [Strategy::Clash, Strategy::System], |strategy| {
+    let result = clash_verge_task::retry::try_strategies(
+        Strategy::Configured,
+        [Strategy::Clash, Strategy::System],
+        |strategy| {
             let mut options = merged_opt.clone();
             async move {
                 let (name, success, failure) = match strategy {
@@ -125,8 +127,9 @@ async fn perform_profile_update(
                 }
                 result
             }
-        })
-        .await;
+        },
+    )
+    .await;
     let last_err = match result {
         Ok((strategy, refresh)) => {
             // A persistence error must not replay a successful download with another transport.
