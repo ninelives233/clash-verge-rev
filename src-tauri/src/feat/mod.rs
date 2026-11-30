@@ -9,6 +9,7 @@ mod icon;
 mod listener;
 mod profile;
 mod proxy;
+pub(crate) mod proxy_view;
 mod tun;
 mod window;
 
