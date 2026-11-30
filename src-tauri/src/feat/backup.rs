@@ -9,17 +9,13 @@ use crate::{
 };
 use anyhow::{Result, anyhow};
 use chrono::Utc;
+use clash_verge_backup_archive::ValidatedBackup;
 use clash_verge_logging::{Type, logging};
 use reqwest_dav::list_cmd::ListFile;
 use serde::Serialize;
-use std::{
-    fs::File,
-    io,
-    path::{Path, PathBuf},
-};
+use std::{fs::File, path::PathBuf};
 use tokio::fs;
 use tristr::alias::String;
-use zip::ZipArchive;
 
 #[derive(Debug, Serialize, specta::Type)]
 pub struct LocalBackupFile {
@@ -34,7 +30,7 @@ async fn finalize_restored_verge_config(
     webdav_url: Option<String>,
     webdav_username: Option<String>,
     webdav_password: Option<String>,
-    archive: ZipArchive<File>,
+    archive: ValidatedBackup<File>,
 ) -> Result<()> {
     let config_write = Config::lock_config_write().await;
     let profiles_draft = Config::profiles().await;
@@ -145,33 +141,10 @@ pub async fn delete_webdav_backup(filename: String) -> Result<()> {
     })
 }
 
-fn prepare_restore_archive(path: &Path) -> Result<ZipArchive<File>> {
-    let mut archive = ZipArchive::new(File::open(path)?)?;
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)?;
-        anyhow::ensure!(!entry.is_symlink(), "backup contains a symbolic link");
-        let path = entry
-            .enclosed_name()
-            .ok_or_else(|| anyhow!("backup contains an invalid path"))?;
-        for component in path.components() {
-            if let std::path::Component::Normal(name) = component {
-                let name = name.to_string_lossy();
-                anyhow::ensure!(
-                    !name.eq_ignore_ascii_case(".profile-refresh")
-                        && !name.eq_ignore_ascii_case(".profile-refresh.lock"),
-                    "archive contains profile recovery data"
-                );
-            }
-        }
-        io::copy(&mut entry, &mut io::sink())?;
-    }
-    Ok(archive)
-}
-
-async fn restore_files(mut archive: ZipArchive<File>) -> Result<(crate::config::IProfiles, IVerge)> {
+async fn restore_files(archive: ValidatedBackup<File>) -> Result<(crate::config::IProfiles, IVerge)> {
     let home_dir = app_home_dir()?;
     AsyncHandler::spawn_blocking(move || -> Result<()> {
-        let extracted = archive.extract(&home_dir).map_err(anyhow::Error::from);
+        let extracted = archive.extract_to(&home_dir).map_err(anyhow::Error::from);
         if let Err(error) = &extracted {
             crate::config::profile_storage::block(error);
         }
@@ -194,9 +167,14 @@ async fn restore_files(mut archive: ZipArchive<File>) -> Result<(crate::config::
 /// Backup creation strips the WebDAV credentials, so the live ones are kept.
 async fn restore_backup_archive(path: PathBuf) -> Result<()> {
     crate::config::profile_storage::check()?;
-    let archive = AsyncHandler::spawn_blocking(move || prepare_restore_archive(&path))
-        .await
-        .map_err(|join| anyhow!("backup preflight task failed: {join}"))??;
+    let archive = AsyncHandler::spawn_blocking(move || -> Result<_> {
+        Ok(ValidatedBackup::open(
+            File::open(path)?,
+            &[".profile-refresh", ".profile-refresh.lock"],
+        )?)
+    })
+    .await
+    .map_err(|join| anyhow!("backup preflight task failed: {join}"))??;
     let (webdav_url, webdav_username, webdav_password) = {
         let verge = Config::verge().await;
         let verge = verge.latest_arc();
