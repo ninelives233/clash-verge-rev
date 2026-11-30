@@ -279,21 +279,24 @@ pub async fn create_backup() -> Result<(String, PathBuf), Error> {
     zip.add_directory("profiles/", SimpleFileOptions::default())?;
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
 
-    if let Ok(mut entries) = fs::read_dir(dirs::app_profiles_dir()?).await {
-        while let Some(entry) = entries.next_entry().await? {
-            let path = entry.path();
-            if path.is_file() {
-                let file_name_os = entry.file_name();
-                let file_name = file_name_os
-                    .to_str()
-                    .ok_or_else(|| anyhow::Error::msg("Invalid file name encoding"))?;
-                let backup_path = format!("profiles/{}", file_name);
-                zip.start_file(backup_path, options)?;
-                let file_content = fs::read(&path).await?;
-                zip.write_all(&file_content)?;
-            }
+    let profile_guard = crate::config::profile_storage::read().await?;
+    let mut entries = fs::read_dir(dirs::app_profiles_dir()?).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let path = entry.path();
+        if path.is_file() {
+            let file_name_os = entry.file_name();
+            let file_name = file_name_os
+                .to_str()
+                .ok_or_else(|| anyhow::Error::msg("Invalid file name encoding"))?;
+            let backup_path = format!("profiles/{}", file_name);
+            zip.start_file(backup_path, options)?;
+            let file_content = fs::read(&path).await?;
+            zip.write_all(&file_content)?;
         }
     }
+    let profile_index = fs::read(dirs::profiles_path()?).await?;
+    drop(profile_guard);
+
     zip.start_file(dirs::CLASH_CONFIG, options)?;
     zip.write_all(fs::read(dirs::clash_path()?).await?.as_slice())?;
 
@@ -314,7 +317,7 @@ pub async fn create_backup() -> Result<(String, PathBuf), Error> {
     }
 
     zip.start_file(dirs::PROFILE_YAML, options)?;
-    zip.write_all(fs::read(dirs::profiles_path()?).await?.as_slice())?;
+    zip.write_all(&profile_index)?;
     zip.finish()?;
     Ok((zip_file_name, zip_path))
 }
