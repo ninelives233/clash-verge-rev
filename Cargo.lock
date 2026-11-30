@@ -1089,9 +1089,9 @@ dependencies = [
  "async-trait",
  "backon",
  "base64 0.23.1",
- "boa_engine",
  "bytes",
  "chrono",
+ "clash-verge-config-render",
  "clash-verge-draft",
  "clash-verge-i18n",
  "clash-verge-limiter",
@@ -1167,6 +1167,20 @@ dependencies = [
  "windows-sys 0.61.2",
  "winreg 0.56.0",
  "zip",
+]
+
+[[package]]
+name = "clash-verge-config-render"
+version = "0.1.0"
+dependencies = [
+ "clash-verge-logging",
+ "clash-verge-profile-script",
+ "log",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "tokio",
+ "tristr",
 ]
 
 [[package]]
