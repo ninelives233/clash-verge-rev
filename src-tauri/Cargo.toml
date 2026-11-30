@@ -41,6 +41,7 @@ clash-verge-runtime-bundle = { workspace = true }
 clash-verge-config-render = { workspace = true }
 clash-verge-profile-script = { workspace = true }
 clash-verge-proxy-view = { workspace = true }
+clash-verge-profile = { workspace = true }
 tauri-plugin-clash-verge-sysinfo = { workspace = true }
 tauri-plugin-clipboard-manager = { workspace = true }
 tauri = { workspace = true, features = [
