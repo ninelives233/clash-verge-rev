@@ -15,7 +15,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const JOURNAL: &str = ".profile-refresh";
+pub const RECOVERY_JOURNAL_NAME: &str = ".profile-refresh";
+pub const RECOVERY_ENTRY_NAMES: &[&str] = &[RECOVERY_JOURNAL_NAME, RECOVERY_LOCK_NAME];
+
+const RECOVERY_LOCK_NAME: &str = ".profile-refresh.lock";
 const DECISION: &str = "decision";
 const MAX_DECISION_BYTES: u64 = 4096;
 const PROFILES: &str = "profiles";
@@ -77,7 +80,7 @@ impl Session {
         if !platform::supports_redo(&root)? {
             return Err(StoreError::UnsupportedVolume);
         }
-        let lock = platform::open_lock(&root.join(".profile-refresh.lock"))?;
+        let lock = platform::open_lock(&root.join(RECOVERY_LOCK_NAME))?;
         lock.lock()?;
         let session = Self { root, _lock: lock };
         session.recover(checkpoint)?;
@@ -85,7 +88,7 @@ impl Session {
     }
 
     fn journal(&self) -> PathBuf {
-        self.root.join(JOURNAL)
+        self.root.join(RECOVERY_JOURNAL_NAME)
     }
 
     pub fn read_index(&self) -> Result<IProfiles> {
@@ -572,7 +575,7 @@ fn remove_file_if_exists(path: &Path) -> Result<()> {
 
 /// Replays a saved decision before the application creates or loads its index.
 pub fn recover_pending(root: &Path) -> Result<()> {
-    match fs::symlink_metadata(root.join(JOURNAL)) {
+    match fs::symlink_metadata(root.join(RECOVERY_JOURNAL_NAME)) {
         Ok(_) => Session::open(root).map(drop),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),

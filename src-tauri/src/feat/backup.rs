@@ -11,6 +11,7 @@ use anyhow::{Result, anyhow};
 use chrono::Utc;
 use clash_verge_backup_archive::ValidatedBackup;
 use clash_verge_logging::{Type, logging};
+use clash_verge_profile_store::RECOVERY_ENTRY_NAMES;
 use reqwest_dav::list_cmd::ListFile;
 use serde::Serialize;
 use std::{fs::File, path::PathBuf};
@@ -168,10 +169,7 @@ async fn restore_files(archive: ValidatedBackup<File>) -> Result<(crate::config:
 async fn restore_backup_archive(path: PathBuf) -> Result<()> {
     crate::config::profile_storage::check()?;
     let archive = AsyncHandler::spawn_blocking(move || -> Result<_> {
-        Ok(ValidatedBackup::open(
-            File::open(path)?,
-            &[".profile-refresh", ".profile-refresh.lock"],
-        )?)
+        Ok(ValidatedBackup::open(File::open(path)?, RECOVERY_ENTRY_NAMES)?)
     })
     .await
     .map_err(|join| anyhow!("backup preflight task failed: {join}"))??;

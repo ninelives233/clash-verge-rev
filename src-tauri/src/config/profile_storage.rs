@@ -1,8 +1,7 @@
 use anyhow::{Result, anyhow};
+use clash_verge_profile_store::RECOVERY_JOURNAL_NAME;
 use std::sync::OnceLock;
 use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
-
-const PROFILE_JOURNAL: &str = ".profile-refresh";
 
 static PROFILE_IO: RwLock<()> = RwLock::const_new(());
 static BLOCKED: OnceLock<String> = OnceLock::new();
@@ -54,7 +53,7 @@ pub(crate) async fn recover_at_startup() -> Result<()> {
 }
 
 async fn journal_exists(root: &std::path::Path) -> Result<bool> {
-    match tokio::fs::symlink_metadata(root.join(PROFILE_JOURNAL)).await {
+    match tokio::fs::symlink_metadata(root.join(RECOVERY_JOURNAL_NAME)).await {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.into()),
@@ -98,7 +97,7 @@ pub(super) async fn commit_refresh(
     }
     let result = tokio::task::spawn_blocking(move || {
         let session = Session::open(&root).map_err(anyhow::Error::from).inspect_err(|error| {
-            match std::fs::symlink_metadata(root.join(PROFILE_JOURNAL)) {
+            match std::fs::symlink_metadata(root.join(RECOVERY_JOURNAL_NAME)) {
                 Err(status) if status.kind() == std::io::ErrorKind::NotFound => {}
                 _ => block(error),
             }
